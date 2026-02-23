@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Reminder App</title>
+<style>
+  body{font-family:Arial, sans-serif;margin:20px;}
+  .reminder{margin-bottom:10px;padding:10px;border:1px solid #ccc; border-radius:4px;}
+</style>
+</head>
+<body>
+<h1>Simple Reminder App</h1>
+<div>
+  <input type="text" id="title" placeholder="Reminder title" style="width:200px;"/>
+  <input type="datetime-local" id="time" style="margin-left:10px;"/>
+  <button id="add">Add Reminder</button>
+</div>
+<hr/>
+
+  <div id="controls" style="margin-top:20px;">
+    <button id="importBtn">Import from Excel</button>
+    <button id="exportBtn" style="margin-left:10px;">Export to Excel</button>
+  </div>
+  <div id="list"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+  const fileName = 'reminders.xlsx';
+  let reminders = [];
+
+  async function loadFromExcel(file) {
+    const data = await file.arrayBuffer();
+    const wb = XLSX.read(data, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const json = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    // Expect header row: Title, Time
+    const rows = json.slice(1);
+    reminders = rows.map(r => ({ title: r[0], time: r[1] }));
+    render();
+  }
+
+  async function exportToExcel() {
+    const ws = XLSX.utils.json_to_sheet(reminders, { header: ["Title", "Time"] });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Reminders");
+    XLSX.writeFile(wb, fileName);
+  }
+
+  function render() {
+    const list = document.getElementById('list');
+    list.innerHTML = '';
+    reminders.forEach((r, i) => {
+      const d = document.createElement('div');
+      d.className = 'reminder';
+      d.textContent = `${r.title} @ ${new Date(r.time).toLocaleString()}`;
+      const del = document.createElement('button');
+      del.textContent = 'Delete';
+      del.style.marginLeft = '10px';
+      del.onclick = () => {
+        reminders.splice(i, 1);
+        render();
+        exportToExcel();
+      };
+      d.appendChild(del);
+      list.appendChild(d);
+    });
+  }
+
+  document.getElementById('add').onclick = () => {
+    const title = document.getElementById('title').value.trim();
+    const time = document.getElementById('time').value;
+    if (!title || !time) { alert('Please provide both title and time'); return; }
+    reminders.push({ title, time });
+    render();
+    exportToExcel();
+    document.getElementById('title').value = '';
+    document.getElementById('time').value = '';
+  };
+
+  document.getElementById('importBtn').onclick = async () => {
+    const [fileHandle] = await window.showOpenFilePicker({ types: [{ description: 'Excel Files', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }] });
+    const file = await fileHandle.getFile();
+    await loadFromExcel(file);
+  };
+
+  document.getElementById('exportBtn').onclick = exportToExcel;
+
+  // On first load, try to read existing excel if available
+  window.addEventListener('DOMContentLoaded', () => {
+    // Attempt to read file from localStorage as base64? skip
+    render();
+  });
+</script>
+</body>
+</html>
